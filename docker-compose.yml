@@ -1,0 +1,65 @@
+# Despliegue de StockFlow:  docker compose up -d --build
+# Configuración en .env.docker (copia .env.docker.example)
+
+x-app: &app
+  build: .
+  image: stockflow:latest
+  env_file: .env.docker
+  volumes:
+    - storage:/var/www/html/storage   # fotos de productos, logs y caché persistentes
+  depends_on:
+    db:
+      condition: service_healthy
+  restart: unless-stopped
+
+services:
+  db:
+    image: mysql:8.0
+    env_file: .env.docker
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --default-time-zone=-05:00
+    volumes:
+      - mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  app:
+    <<: *app
+    environment:
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: 3306
+      CONTAINER_ROLE: app
+    ports:
+      - "${APP_PORT:-8080}:80"
+
+  scheduler:
+    <<: *app
+    environment:
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: 3306
+      CONTAINER_ROLE: scheduler
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  # Administrador de base de datos opcional: docker compose --profile tools up -d
+  phpmyadmin:
+    image: phpmyadmin:5
+    profiles: ["tools"]
+    environment:
+      PMA_HOST: db
+    ports:
+      - "${PMA_PORT:-8081}:80"
+    depends_on:
+      - db
+
+volumes:
+  mysql:
+  storage:
