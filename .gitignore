@@ -19,3 +19,6 @@ yarn-error.log
 
 # Docker
 .env.docker
+
+# Notas personales de desarrollo
+NOTAS_DESARROLLO.md
