@@ -36,7 +36,7 @@ class ProductController extends Controller
         $product = $this->products->create(
             $request->productAttributes(),
             $request->initialStock(),
-            $request->image(),
+            $request->imageFile(),
             $request->user()->id
         );
 
@@ -46,7 +46,7 @@ class ProductController extends Controller
     /** POST (multipart) para poder enviar la imagen. */
     public function update(ProductRequest $request, Product $product)
     {
-        return $this->products->update($product, $request->productAttributes(), $request->image(), $request->wantsImageRemoved());
+        return $this->products->update($product, $request->productAttributes(), $request->imageFile(), $request->wantsImageRemoved());
     }
 
     public function toggle(Product $product)

@@ -43,7 +43,7 @@ class ProductRequest extends FormRequest
         return (int) $this->input('stock', 0);
     }
 
-    public function image(): ?UploadedFile
+    public function imageFile(): ?UploadedFile
     {
         return $this->file('image');
     }
