@@ -41,7 +41,7 @@ return [
             'root' => storage_path('app/public'),
             'url' => env('APP_URL').'/storage',
             'visibility' => 'public',
-            'throw' => false,
+            'throw' => true, // si no se puede guardar una foto, fallar en vez de guardar una ruta vacía
         ],
 
         's3' => [

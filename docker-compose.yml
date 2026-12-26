@@ -1,15 +1,17 @@
-# Despliegue de StockFlow:  docker compose up -d --build
-# Configuración en .env.docker (copia .env.docker.example)
+# PRODUCCIÓN:  docker compose up -d --build
+# Configuración en .env.docker (copia .env.docker.example).
+# Desarrollo: ver compose.dev.yml y dev.ps1
 
 x-app: &app
-  build: .
+  build:
+    context: .
+    target: app
+    args:
+      PHP_VERSION: ${PHP_VERSION:-8.4}
   image: stockflow:latest
   env_file: .env.docker
   volumes:
     - storage:/var/www/html/storage   # fotos de productos, logs y caché persistentes
-  depends_on:
-    db:
-      condition: service_healthy
   restart: unless-stopped
 
 services:
@@ -35,9 +37,13 @@ services:
       CONTAINER_ROLE: app
     ports:
       - "${APP_PORT:-8080}:80"
+    depends_on:
+      db:
+        condition: service_healthy
 
   scheduler:
     <<: *app
+    command: ["scheduler"]
     environment:
       DB_CONNECTION: mysql
       DB_HOST: db

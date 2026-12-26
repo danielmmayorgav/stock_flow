@@ -1,0 +1,63 @@
+# DESARROLLO con Docker: no necesitas PHP, Composer, Node ni MySQL instalados.
+#   .\dev.ps1 up            (o: docker compose -f compose.dev.yml up -d --build)
+# El código se monta desde esta carpeta: los cambios se ven al recargar el navegador.
+name: stockflow-dev
+
+services:
+  app:
+    build:
+      context: .
+      target: dev
+      args:
+        PHP_VERSION: ${PHP_VERSION:-8.4}
+    image: stockflow:dev
+    volumes:
+      - .:/var/www/html
+    environment:
+      # Sobrescriben los valores de .env para apuntar a la base de datos del contenedor
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_USERNAME: stockflow
+      DB_PASSWORD: secret
+      DB_DATABASE: stock_flow
+      APP_URL: http://localhost:8000
+    ports:
+      - "${DEV_APP_PORT:-8000}:80"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Servidor de Vite con recarga en caliente para React
+  vite:
+    image: node:20-alpine
+    working_dir: /app
+    command: sh -c "npm ci --no-audit --no-fund && npm run dev"
+    environment:
+      VITE_IN_DOCKER: "1"
+    volumes:
+      - .:/app
+      - node_modules:/app/node_modules   # binarios de Linux, separados de los del host
+    ports:
+      - "5173:5173"
+
+  db:
+    image: mysql:8.0
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --default-time-zone=-05:00
+    environment:
+      MYSQL_DATABASE: stock_flow
+      MYSQL_USER: stockflow
+      MYSQL_PASSWORD: secret
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "${DEV_DB_PORT:-3317}:3306"   # cliente SQL desde el host: localhost:3317
+    volumes:
+      - mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -proot --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  mysql:
+  node_modules:

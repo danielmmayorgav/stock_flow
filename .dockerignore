@@ -22,3 +22,6 @@ tests
 docker-compose*.yml
 Dockerfile
 *.md
+compose*.yml
+dev.ps1
+NOTAS_DESARROLLO.md
