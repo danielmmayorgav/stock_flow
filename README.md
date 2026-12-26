@@ -1,6 +1,9 @@
 # StockFlow — Inventario, ventas y pedidos para emprendimientos
 
-Laravel 9 (API) + React 18 (Vite) + MySQL.
+Laravel 13 (API) + React 18 (Vite) + MySQL 8, sobre **PHP 8.4 en Docker**.
+
+> La versión de PHP la define el `Dockerfile` (`ARG PHP_VERSION`), no la instalada en tu equipo.
+> Composer, artisan, las pruebas y la aplicación se ejecutan siempre dentro de contenedores.
 
 ## Funcionalidades
 
@@ -37,7 +40,7 @@ docker compose up -d --build
 | Servicio | Qué hace |
 |---|---|
 | `db` | MySQL 8 con volumen persistente `mysql` |
-| `app` | PHP 8.1 + Apache. Al arrancar espera la BD, ejecuta migraciones y el seeder (idempotente) y sirve la tienda, el panel y la API |
+| `app` | PHP (versión del `Dockerfile`) + Apache. Al arrancar espera la BD, ejecuta migraciones y el seeder (idempotente) y sirve la tienda, el panel y la API |
 | `scheduler` | Ejecuta `schedule:work`: cálculo diario de caja e informe mensual automático |
 | `phpmyadmin` | Opcional: `docker compose --profile tools up -d` → http://localhost:8081 |
 
@@ -89,46 +92,42 @@ app/
   implemente la interfaz y se cambia una línea en `AppServiceProvider` (ver `tests/Feature/OrderChannelTest.php`).
 - **Responsabilidad única:** el antiguo servicio de reportes se dividió en analítica, caja diaria e informe mensual.
 
-## Instalación local (sin Docker)
+## Desarrollo con Docker
 
-Requisitos: PHP 8.0+ (`pdo_mysql`, `fileinfo`, `gd`, `mbstring`, `openssl`), Composer 2, Node 18+, MySQL 8.
+No necesitas PHP, Composer, Node ni MySQL instalados: todo corre en contenedores con la versión de PHP del proyecto.
 
-```bash
-composer install
-npm install
-cp .env.example .env        # si aún no existe
-php artisan key:generate
+```powershell
+.\dev.ps1 up        # app en http://localhost:8000, Vite (recarga en caliente) en :5173, MySQL en localhost:3317
 ```
 
-Crea la base de datos y ajusta credenciales en `.env`:
+El código se monta desde tu carpeta: los cambios en PHP y React se ven al recargar el navegador.
+La primera vez crea `.env`, instala dependencias, genera la clave, migra y siembra datos base
+(usuario `admin@stockflow.test` / `password`).
 
-```sql
-CREATE DATABASE stock_flow CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+| Comando | Equivale a |
+|---|---|
+| `.\dev.ps1 artisan <comando>` | `php artisan …` dentro del contenedor |
+| `.\dev.ps1 composer <comando>` | `composer …` con el PHP de Docker |
+| `.\dev.ps1 npm <comando>` | `npm …` con el Node de Docker |
+| `.\dev.ps1 test` | ejecuta las pruebas |
+| `.\dev.ps1 demo` | carga productos y ventas de ejemplo |
+| `.\dev.ps1 shell` / `logs` / `ps` / `down` | consola, logs, estado, detener |
+
+Sin PowerShell: `docker compose -f compose.dev.yml up -d --build` y
+`docker compose -f compose.dev.yml run --rm --no-deps app <comando>`.
+
+### Cambiar la versión de PHP
+
+Edita `ARG PHP_VERSION` en el `Dockerfile` (o exporta `PHP_VERSION=8.5` antes de `docker compose`),
+reconstruye y vuelve a resolver dependencias con esa versión:
+
+```powershell
+.\dev.ps1 up
+.\dev.ps1 composer update
+.\dev.ps1 test
 ```
 
-```
-DB_DATABASE=stock_flow
-DB_USERNAME=root
-DB_PASSWORD=tu_contraseña
-APP_TIMEZONE=America/Bogota
-```
-
-```bash
-php artisan migrate --seed          # crea tablas, usuario admin y configuración
-php artisan db:seed --class=DemoSeeder   # (opcional) productos y ventas de ejemplo
-php artisan storage:link            # para servir las fotos de productos
-npm run build                       # compila React
-php artisan serve
-```
-
-- Tienda: http://localhost:8000
-- Panel: http://localhost:8000/admin — usuario `admin@stockflow.test` / contraseña `password`
-  (**cámbiala** en Configuración).
-
-En **Configuración** escribe el número de WhatsApp del negocio con indicativo de país (ej. `573001234567`),
-la dirección para recoger y el nombre del emprendimiento.
-
-Para desarrollo con recarga en caliente: `npm run dev` en una terminal y `php artisan serve` en otra.
+El mínimo lo marca `composer.json` (`"php": "^8.3"`, requisito de Laravel 13).
 
 ## Tareas automáticas
 
@@ -138,24 +137,18 @@ Para desarrollo con recarga en caliente: `npm run dev` en una terminal y `php ar
 | (recalcular ayer) | 00:05 todos los días | Recalcula el día anterior por si hubo ventas tardías |
 | `stockflow:monthly` | Día 1, 00:15 | Genera el informe del mes anterior |
 
-Se pueden ejecutar a mano: `php artisan stockflow:daily 2026-12-01`, `php artisan stockflow:monthly 2026 11`.
+Se pueden ejecutar a mano: `stockflow:daily 2026-12-01`, `stockflow:monthly 2026 11` (con `.\dev.ps1 artisan` o `docker compose exec app php artisan`).
 
-Para que se ejecuten solas, el programador de Laravel debe correr cada minuto:
-
-- **Linux / hosting**: cron `* * * * * cd /ruta/stock_flow && php artisan schedule:run >> /dev/null 2>&1`
-- **Windows (Programador de tareas)**:
-  ```powershell
-  schtasks /create /tn "StockFlow Scheduler" /sc minute /mo 1 /tr "C:\PHP8\php.exe D:\PHP\stock_flow\artisan schedule:run"
-  ```
-- **Desarrollo**: `php artisan schedule:work`
+En producción las ejecuta el contenedor `scheduler`. En desarrollo puedes lanzarlas a mano con
+`.\dev.ps1 artisan stockflow:daily`.
 
 El cálculo diario también se ejecuta cada vez que se abre la pantalla de Caja, y el informe del mes en curso se
 recalcula al consultarlo, así que los datos están al día aunque el programador no esté activo.
 
 ## Pruebas
 
-```bash
-php artisan test
+```powershell
+.\dev.ps1 test
 ```
 
-Usan SQLite en memoria (requiere la extensión `pdo_sqlite`).
+Usan SQLite en memoria dentro del contenedor (nunca tocan la base de datos de desarrollo).
